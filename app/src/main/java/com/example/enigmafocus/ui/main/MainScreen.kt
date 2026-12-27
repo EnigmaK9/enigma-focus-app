@@ -1,6 +1,9 @@
 package com.example.enigmafocus.ui.main
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -10,6 +13,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -24,7 +28,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.example.enigmafocus.data.AppStrings
+import com.example.enigmafocus.theme.EnigmaColors
 
 @Composable
 fun MainScreen(
@@ -34,68 +40,63 @@ fun MainScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val isEng = uiState.isEnglish
 
+    val navItemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = EnigmaColors.FocusGreenLight,
+        selectedTextColor = EnigmaColors.FocusGreenLight,
+        unselectedIconColor = EnigmaColors.TextMuted,
+        unselectedTextColor = EnigmaColors.TextMuted,
+        indicatorColor = EnigmaColors.FocusGreenTint
+    )
+
     Scaffold(
+        containerColor = EnigmaColors.Background,
         bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF181818),
-                contentColor = Color.White
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(
-                            imageVector = if (selectedTab == 0) Icons.Filled.HourglassBottom else Icons.Outlined.HourglassEmpty,
-                            contentDescription = AppStrings.get("tab_focus", isEng)
-                        )
-                    },
-                    label = { Text(AppStrings.get("tab_focus", isEng)) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF4CAF50),
-                        selectedTextColor = Color(0xFF4CAF50),
-                        unselectedIconColor = Color(0xFF888888),
-                        unselectedTextColor = Color(0xFF888888),
-                        indicatorColor = Color(0xFF1B3B2B)
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = EnigmaColors.BorderSubtle)
+                NavigationBar(
+                    containerColor = EnigmaColors.SurfaceNav,
+                    contentColor = Color.White,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 0) Icons.Filled.HourglassBottom else Icons.Outlined.HourglassEmpty,
+                                contentDescription = AppStrings.get("tab_focus", isEng)
+                            )
+                        },
+                        label = { Text(AppStrings.get("tab_focus", isEng)) },
+                        colors = navItemColors
                     )
-                )
 
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(
-                            imageVector = if (selectedTab == 1) Icons.Filled.Apps else Icons.Outlined.Apps,
-                            contentDescription = AppStrings.get("tab_apps", isEng)
-                        )
-                    },
-                    label = { Text(AppStrings.get("tab_apps", isEng)) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF4CAF50),
-                        selectedTextColor = Color(0xFF4CAF50),
-                        unselectedIconColor = Color(0xFF888888),
-                        unselectedTextColor = Color(0xFF888888),
-                        indicatorColor = Color(0xFF1B3B2B)
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 1) Icons.Filled.Apps else Icons.Outlined.Apps,
+                                contentDescription = AppStrings.get("tab_apps", isEng)
+                            )
+                        },
+                        label = { Text(AppStrings.get("tab_apps", isEng)) },
+                        colors = navItemColors
                     )
-                )
 
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        Icon(
-                            imageVector = if (selectedTab == 2) Icons.Filled.Settings else Icons.Outlined.Settings,
-                            contentDescription = AppStrings.get("tab_settings", isEng)
-                        )
-                    },
-                    label = { Text(AppStrings.get("tab_settings", isEng)) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF4CAF50),
-                        selectedTextColor = Color(0xFF4CAF50),
-                        unselectedIconColor = Color(0xFF888888),
-                        unselectedTextColor = Color(0xFF888888),
-                        indicatorColor = Color(0xFF1B3B2B)
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = {
+                            Icon(
+                                imageVector = if (selectedTab == 2) Icons.Filled.Settings else Icons.Outlined.Settings,
+                                contentDescription = AppStrings.get("tab_settings", isEng)
+                            )
+                        },
+                        label = { Text(AppStrings.get("tab_settings", isEng)) },
+                        colors = navItemColors
                     )
-                )
+                }
             }
         }
     ) { innerPadding ->
@@ -104,20 +105,26 @@ fun MainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                0 -> FocusScreen(
-                    state = uiState,
-                    viewModel = viewModel,
-                    onNavigateToSettings = { selectedTab = 2 }
-                )
-                1 -> AppsScreen(
-                    state = uiState,
-                    viewModel = viewModel
-                )
-                2 -> SettingsScreen(
-                    state = uiState,
-                    viewModel = viewModel
-                )
+            Crossfade(
+                targetState = selectedTab,
+                animationSpec = tween(durationMillis = 160),
+                label = "tabCrossfade"
+            ) { tab ->
+                when (tab) {
+                    0 -> FocusScreen(
+                        state = uiState,
+                        viewModel = viewModel,
+                        onNavigateToSettings = { selectedTab = 2 }
+                    )
+                    1 -> AppsScreen(
+                        state = uiState,
+                        viewModel = viewModel
+                    )
+                    2 -> SettingsScreen(
+                        state = uiState,
+                        viewModel = viewModel
+                    )
+                }
             }
         }
     }

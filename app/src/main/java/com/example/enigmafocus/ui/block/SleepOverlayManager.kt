@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +49,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,8 +62,10 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.enigmafocus.core.scheduler.ScheduleEvaluator
 import com.example.enigmafocus.data.AppPreferences
 import com.example.enigmafocus.data.AppStrings
+import com.example.enigmafocus.theme.EnigmaColors
 import com.example.enigmafocus.theme.EnigmaFocusTheme
 
 object SleepOverlayManager {
@@ -244,25 +249,32 @@ fun SleepNudgeScreen(
         label = "moonScale"
     )
 
+    val activeSleepRange = AppPreferences.getIntervals()
+        .firstOrNull { it.isEnabled && ScheduleEvaluator.isSleepInterval(it) && it.isCurrentlyActive() }
+        ?.formattedTimeRange()
+        ?: "22:30 - 06:30"
+
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xF2060911)
+        color = EnigmaColors.SleepBackground
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header Badge
+            // Header Badge (single Bedtime icon, dynamic schedule time range, no duplicate moon emoji)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 16.dp)
+                modifier = Modifier.padding(top = 12.dp)
             ) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF19233A)),
-                    shape = RoundedCornerShape(16.dp)
+                    colors = CardDefaults.cardColors(containerColor = EnigmaColors.SleepSurface),
+                    border = BorderStroke(1.dp, EnigmaColors.BorderSleep.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(999.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -271,13 +283,13 @@ fun SleepNudgeScreen(
                         Icon(
                             imageVector = Icons.Default.Bedtime,
                             contentDescription = null,
-                            tint = Color(0xFFFFE082),
+                            tint = EnigmaColors.SleepMoon,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isEng) "🌙 Sleep Mode Active (22:30 - 06:30)" else "🌙 Horario de Sueño Activo (22:30 - 06:30)",
-                            color = Color(0xFFFFE082),
+                            text = String.format(AppStrings.get("sleep_badge_active", isEng), activeSleepRange),
+                            color = EnigmaColors.SleepMoon,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -295,9 +307,9 @@ fun SleepNudgeScreen(
                 )
 
                 Text(
-                    text = AppStrings.get("sleep_nudge_body", isEng),
+                    text = String.format(AppStrings.get("sleep_nudge_body_dynamic", isEng), activeSleepRange),
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFC5CAE9),
+                    color = EnigmaColors.SleepIndigoPale,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -344,14 +356,17 @@ fun SleepNudgeScreen(
                             if (secondsLeft > 0) {
                                 Text(
                                     text = "${secondsLeft}s",
-                                    fontSize = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    style = TextStyle(
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        fontFeatureSettings = "tnum"
+                                    )
                                 )
                                 Text(
                                     text = if (isEng) "Breathe" else "Respira",
                                     fontSize = 10.sp,
-                                    color = Color(0xFFC5CAE9)
+                                    color = EnigmaColors.SleepIndigoPale
                                 )
                             } else {
                                 Icon(
@@ -386,9 +401,12 @@ fun SleepNudgeScreen(
                     onClick = onGoToSleep,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3F51B5))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EnigmaColors.SleepIndigo,
+                        contentColor = Color.White
+                    )
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.PowerSettingsNew, contentDescription = null, tint = Color.White)
@@ -412,21 +430,25 @@ fun SleepNudgeScreen(
                         .fillMaxWidth()
                         .height(48.dp),
                     shape = RoundedCornerShape(14.dp),
+                    border = if (secondsLeft > 0) BorderStroke(1.dp, EnigmaColors.BorderSleep.copy(alpha = 0.45f)) else null,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFF9100),
-                        disabledContainerColor = Color(0xFF22283A),
+                        disabledContainerColor = EnigmaColors.SleepSurface,
                         contentColor = Color.Black,
-                        disabledContentColor = Color(0xFF7E8B9B)
+                        disabledContentColor = EnigmaColors.TextDisabled
                     )
                 ) {
                     Text(
                         text = if (secondsLeft > 0) {
                             String.format(AppStrings.get("btn_use_phone_1_min_wait", isEng), secondsLeft)
                         } else {
-                            "⚡ " + AppStrings.get("btn_use_phone_1_min", isEng)
+                            AppStrings.get("btn_use_phone_1_min", isEng)
                         },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        )
                     )
                 }
 

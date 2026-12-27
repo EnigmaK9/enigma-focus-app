@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
@@ -51,12 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.enigmafocus.data.AppInfo
 import com.example.enigmafocus.data.AppStrings
+import com.example.enigmafocus.theme.EnigmaColors
 
 @Composable
 fun AppsScreen(
@@ -64,179 +67,242 @@ fun AppsScreen(
     viewModel: MainScreenViewModel
 ) {
     val isEng = state.isEnglish
+    val haptic = LocalHapticFeedback.current
+    val showPackageName = state.searchQuery.isNotBlank()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        // Search bar
+        // Pinned Search Bar
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = { viewModel.onSearchQueryChange(it) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            placeholder = { Text(AppStrings.get("search_placeholder", isEng), color = Color(0xFF888888)) },
+                .padding(vertical = 6.dp),
+            placeholder = { Text(AppStrings.get("search_placeholder", isEng), color = EnigmaColors.TextMuted) },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF888888))
+                Icon(Icons.Default.Search, contentDescription = null, tint = EnigmaColors.TextMuted)
             },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = Color(0xFF888888))
+                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = EnigmaColors.TextMuted)
                     }
                 }
             },
             shape = RoundedCornerShape(14.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF4CAF50),
-                unfocusedBorderColor = Color(0xFF333333),
-                focusedContainerColor = Color(0xFF1E1E1E),
-                unfocusedContainerColor = Color(0xFF1E1E1E),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                focusedBorderColor = EnigmaColors.FocusGreen,
+                unfocusedBorderColor = EnigmaColors.BorderSubtle,
+                focusedContainerColor = EnigmaColors.Surface,
+                unfocusedContainerColor = EnigmaColors.Surface,
+                focusedTextColor = EnigmaColors.TextPrimary,
+                unfocusedTextColor = EnigmaColors.TextPrimary
             )
         )
 
-        // Presets action row
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = Color(0xFFFFB74D),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = AppStrings.get("popular_card_title", isEng),
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
-                    }
-                    Text(
-                        text = AppStrings.get("popular_card_subtitle", isEng),
-                        color = Color(0xFF888888),
-                        fontSize = 11.sp
-                    )
-                }
-
-                Row {
-                    Button(
-                        onClick = { viewModel.blockAllPopular() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text(if (isEng) "Block All" else "Bloquear", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    OutlinedButton(
-                        onClick = { viewModel.unblockAllPopular() },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text(if (isEng) "Unblock" else "Liberar", fontSize = 12.sp, color = Color(0xFFB0B0B0))
-                    }
-                }
-            }
-        }
-
-        // Browser Interception Information Banner
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF16231D)),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Language, contentDescription = null, tint = Color(0xFF81C784), modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(AppStrings.get("browser_url_blocking_title", isEng), color = Color(0xFF81C784), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(AppStrings.get("browser_url_blocking_desc", isEng), color = Color(0xFFB0B0B0), fontSize = 10.sp)
-                }
-            }
-        }
-
-        // Header info
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val blockedCount = state.installedApps.count { it.isBlocked }
-            Text(
-                text = if (isEng) "$blockedCount apps blocked" else "$blockedCount apps bloqueadas",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF81C784),
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = if (isEng) "${state.filteredApps.size} total apps" else "${state.filteredApps.size} apps en total",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF888888)
-            )
-        }
-
-        // App list
+        // Scrollable header cards + App list so vertical space is maximized while browsing
         if (state.isLoadingApps) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Color(0xFF4CAF50))
+                    CircularProgressIndicator(color = EnigmaColors.FocusGreen)
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(if (isEng) "Loading applications..." else "Cargando aplicaciones...", color = Color(0xFF888888))
+                    Text(
+                        text = if (isEng) "Loading applications..." else "Cargando aplicaciones...",
+                        color = EnigmaColors.TextMuted
+                    )
                 }
-            }
-        } else if (state.filteredApps.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (isEng) "No applications found" else "No se encontraron aplicaciones",
-                    color = Color(0xFF888888),
-                    style = MaterialTheme.typography.bodyMedium
-                )
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                items(
-                    items = state.filteredApps,
-                    key = { it.packageName }
-                ) { app ->
-                    AppItemRow(
-                        app = app,
-                        onToggle = { viewModel.toggleAppBlock(app.packageName) }
-                    )
+                if (state.searchQuery.isBlank()) {
+                    item(key = "header_presets") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 6.dp),
+                            colors = CardDefaults.cardColors(containerColor = EnigmaColors.Surface),
+                            border = BorderStroke(1.dp, EnigmaColors.BorderSubtle),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = null,
+                                            tint = EnigmaColors.WarningAmberSoft,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = AppStrings.get("popular_card_title", isEng),
+                                            fontWeight = FontWeight.Bold,
+                                            color = EnigmaColors.TextPrimary,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    Text(
+                                        text = AppStrings.get("popular_card_subtitle", isEng),
+                                        color = EnigmaColors.TextMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Row {
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.blockAllPopular()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = EnigmaColors.FocusGreenDark,
+                                            contentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isEng) "Block All" else "Bloquear",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.unblockAllPopular()
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, EnigmaColors.BorderMuted),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isEng) "Unblock" else "Liberar",
+                                            fontSize = 12.sp,
+                                            color = EnigmaColors.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "header_browser_note") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            colors = CardDefaults.cardColors(containerColor = EnigmaColors.FocusGreenTintSubtle),
+                            border = BorderStroke(1.dp, EnigmaColors.BorderActive.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Language,
+                                    contentDescription = null,
+                                    tint = EnigmaColors.FocusGreenLight,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = AppStrings.get("browser_url_blocking_title", isEng),
+                                        color = EnigmaColors.FocusGreenLight,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = AppStrings.get("browser_url_blocking_desc", isEng),
+                                        color = EnigmaColors.TextSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "header_counts") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val blockedCount = state.installedApps.count { it.isBlocked }
+                        Text(
+                            text = if (isEng) "$blockedCount apps blocked" else "$blockedCount apps bloqueadas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EnigmaColors.FocusGreenLight,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (isEng) "${state.filteredApps.size} total apps" else "${state.filteredApps.size} apps en total",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EnigmaColors.TextMuted
+                        )
+                    }
+                }
+
+                if (state.filteredApps.isEmpty()) {
+                    item(key = "empty_apps") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isEng) "No applications found" else "No se encontraron aplicaciones",
+                                color = EnigmaColors.TextMuted,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = state.filteredApps,
+                        key = { it.packageName }
+                    ) { app ->
+                        AppItemRow(
+                            app = app,
+                            isEng = isEng,
+                            showPackageName = showPackageName,
+                            onToggle = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleAppBlock(app.packageName)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -246,6 +312,8 @@ fun AppsScreen(
 @Composable
 fun AppItemRow(
     app: AppInfo,
+    isEng: Boolean,
+    showPackageName: Boolean,
     onToggle: () -> Unit
 ) {
     Card(
@@ -255,7 +323,11 @@ fun AppItemRow(
             .clickable { onToggle() },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (app.isBlocked) Color(0xFF241B1B) else Color(0xFF1E1E1E)
+            containerColor = if (app.isBlocked) EnigmaColors.DangerTint else EnigmaColors.Surface
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (app.isBlocked) EnigmaColors.BorderDanger.copy(alpha = 0.7f) else EnigmaColors.BorderSubtle
         )
     ) {
         Row(
@@ -264,7 +336,6 @@ fun AppItemRow(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // App Icon
             val iconBitmap = remember(app.packageName) {
                 app.icon?.let { drawableToBitmap(it) }
             }
@@ -282,13 +353,13 @@ fun AppItemRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF333333)),
+                        .background(EnigmaColors.SurfaceElevated),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Apps,
                         contentDescription = null,
-                        tint = Color(0xFF888888),
+                        tint = EnigmaColors.TextMuted,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -301,14 +372,21 @@ fun AppItemRow(
                     text = app.name,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (app.isBlocked) Color(0xFFFFCDD2) else Color.White,
+                    color = if (app.isBlocked) EnigmaColors.DangerRedPale else EnigmaColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = app.packageName,
+                    text = if (showPackageName) {
+                        app.packageName
+                    } else if (app.isBlocked) {
+                        AppStrings.get("status_blocked", isEng)
+                    } else {
+                        AppStrings.get("status_allowed", isEng)
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF777777),
+                    color = if (!showPackageName && app.isBlocked) EnigmaColors.DangerRedSoft else EnigmaColors.TextMuted,
+                    fontWeight = if (!showPackageName && app.isBlocked) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -321,9 +399,9 @@ fun AppItemRow(
                 onCheckedChange = { onToggle() },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = Color(0xFFE53935),
-                    uncheckedThumbColor = Color(0xFF888888),
-                    uncheckedTrackColor = Color(0xFF333333)
+                    checkedTrackColor = EnigmaColors.DangerRedBright,
+                    uncheckedThumbColor = EnigmaColors.TextMuted,
+                    uncheckedTrackColor = EnigmaColors.SurfaceElevated
                 )
             )
         }

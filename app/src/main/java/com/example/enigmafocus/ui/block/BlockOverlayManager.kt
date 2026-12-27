@@ -21,6 +21,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.enigmafocus.data.AppPreferences
+import com.example.enigmafocus.theme.EnigmaColors
 import com.example.enigmafocus.theme.EnigmaFocusTheme
 
 object BlockOverlayManager {
@@ -112,7 +113,7 @@ object BlockOverlayManager {
                     EnigmaFocusTheme(darkTheme = true) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            color = Color(0xFF0F1412)
+                            color = EnigmaColors.BlockBackground
                         ) {
                             DirectBreathingBlockScreen(
                                 appName = appName,

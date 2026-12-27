@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -66,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.example.enigmafocus.data.AppPreferences
 import com.example.enigmafocus.data.AppStrings
 import com.example.enigmafocus.service.FocusAccessibilityService
+import com.example.enigmafocus.theme.EnigmaColors
 import com.example.enigmafocus.theme.EnigmaFocusTheme
 import kotlinx.coroutines.delay
 
@@ -93,7 +99,7 @@ class BlockActivity : ComponentActivity() {
             EnigmaFocusTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF0F1412)
+                    color = EnigmaColors.BlockBackground
                 ) {
                     key(sessionCounter.intValue) {
                         DirectBreathingBlockScreen(
@@ -178,11 +184,41 @@ fun DirectBreathingBlockScreen(
     onUnlockTemporary: () -> Unit
 ) {
     val isEng = AppPreferences.isEnglish()
-    val startTime = rememberSaveable(packageName) { System.currentTimeMillis() }
+    val isStrict = AppPreferences.isStrictModeEnabled()
+    val isHourlyLimitOn = AppPreferences.isHourlyLimitEnabled()
+
+    var remainingCooldownMillis by remember(packageName) {
+        mutableLongStateOf(AppPreferences.getRemainingHourlyCooldownMillis(packageName))
+    }
+    var dailyUsedMinutes by remember(packageName) {
+        mutableIntStateOf(AppPreferences.getDailyUsedMinutes())
+    }
+    var remainingDailyResetMillis by remember(packageName) {
+        mutableLongStateOf(AppPreferences.getRemainingDailyCapResetMillis())
+    }
+
+    LaunchedEffect(key1 = packageName) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            remainingCooldownMillis = AppPreferences.getRemainingHourlyCooldownMillis(packageName, now)
+            dailyUsedMinutes = AppPreferences.getDailyUsedMinutes(now)
+            remainingDailyResetMillis = AppPreferences.getRemainingDailyCapResetMillis(now)
+            delay(1000L)
+        }
+    }
+
+    val isDailyCapReached = isHourlyLimitOn && dailyUsedMinutes >= AppPreferences.MAX_DAILY_UNLOCK_MINUTES
+    val canUnlock = !isStrict && !isDailyCapReached && remainingCooldownMillis == 0L
+
     var secondsLeft by rememberSaveable(packageName) { mutableIntStateOf(10) }
     var breathingPhase by rememberSaveable(packageName) { mutableStateOf(if (isEng) "Inhale deeply through your nose" else "Inhala profundamente por la nariz") }
 
-    LaunchedEffect(key1 = packageName) {
+    LaunchedEffect(key1 = packageName, key2 = canUnlock) {
+        if (!canUnlock) {
+            secondsLeft = 10
+            return@LaunchedEffect
+        }
+        val startTime = System.currentTimeMillis()
         while (true) {
             val elapsed = (System.currentTimeMillis() - startTime) / 1000
             val remaining = (10 - elapsed).coerceAtLeast(0).toInt()
@@ -209,9 +245,32 @@ fun DirectBreathingBlockScreen(
         label = "breatheScale"
     )
 
+    val cooldownMinutes = ((remainingCooldownMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
+    val headerTitle = when {
+        isStrict -> AppStrings.get("block_strict_title", isEng)
+        isDailyCapReached -> AppStrings.get("block_daily_used_title", isEng)
+        remainingCooldownMillis > 0L -> AppStrings.get("block_hourly_used_title", isEng)
+        else -> AppStrings.get("block_breathe_title", isEng)
+    }
+    val headerSubtitle = when {
+        isStrict -> AppStrings.get("block_strict_subtitle", isEng)
+        isDailyCapReached -> String.format(
+            AppStrings.get("block_daily_used_subtitle", isEng),
+            AppPreferences.MAX_DAILY_UNLOCK_MINUTES
+        )
+        remainingCooldownMillis > 0L -> String.format(
+            AppStrings.get("block_hourly_used_subtitle", isEng),
+            appName,
+            cooldownMinutes
+        )
+        else -> AppStrings.get("block_breathe_subtitle", isEng)
+    }
+
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -219,11 +278,17 @@ fun DirectBreathingBlockScreen(
         // Top App Header
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 16.dp)
+            modifier = Modifier.padding(top = 12.dp)
         ) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2A20)),
-                shape = RoundedCornerShape(16.dp)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (canUnlock) EnigmaColors.FocusGreenTint else EnigmaColors.WarningTint
+                ),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (canUnlock) EnigmaColors.BorderActive.copy(alpha = 0.6f) else EnigmaColors.BorderWarning.copy(alpha = 0.6f)
+                ),
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -232,13 +297,13 @@ fun DirectBreathingBlockScreen(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = Color(0xFF81C784),
+                        tint = if (canUnlock) EnigmaColors.FocusGreenLight else EnigmaColors.WarningAmberSoft,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "${AppStrings.get("block_access_to", isEng)} $appName",
-                        color = Color(0xFFA5D6A7),
+                        color = if (canUnlock) EnigmaColors.FocusGreenPale else EnigmaColors.WarningAmberPale,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -248,7 +313,7 @@ fun DirectBreathingBlockScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = AppStrings.get("block_breathe_title", isEng),
+                text = headerTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -256,7 +321,7 @@ fun DirectBreathingBlockScreen(
             )
 
             Text(
-                text = AppStrings.get("block_breathe_subtitle", isEng),
+                text = headerSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFF8E8E8E),
                 textAlign = TextAlign.Center,
@@ -264,75 +329,95 @@ fun DirectBreathingBlockScreen(
             )
         }
 
-        // Center Breathing Bubble
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 12.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(220.dp),
-                contentAlignment = Alignment.Center
+        // Center Area: Breathing Bubble ONLY when unlock is available; otherwise clear locked indicator
+        if (canUnlock) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(vertical = 12.dp)
             ) {
-                // Outer pulsating halo
                 Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .scale(breatheScale)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2E7D32).copy(alpha = 0.25f))
-                )
-
-                // Middle ring
-                Box(
-                    modifier = Modifier
-                        .size(150.dp)
-                        .scale(breatheScale * 0.92f)
-                        .clip(CircleShape)
-                        .background(Color(0xFF388E3C).copy(alpha = 0.40f))
-                )
-
-                // Core Circle
-                Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .clip(CircleShape)
-                        .background(if (secondsLeft > 0) Color(0xFF4CAF50) else Color(0xFF1B5E20)),
+                    modifier = Modifier.size(220.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (secondsLeft > 0) {
-                            Text(
-                                text = "${secondsLeft}s",
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = if (isEng) "Breathe" else "Respira",
-                                fontSize = 11.sp,
-                                color = Color(0xFFC8E6C9)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(42.dp)
-                            )
+                    // Outer pulsating halo
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .scale(breatheScale)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2E7D32).copy(alpha = 0.25f))
+                    )
+
+                    // Middle ring
+                    Box(
+                        modifier = Modifier
+                            .size(150.dp)
+                            .scale(breatheScale * 0.92f)
+                            .clip(CircleShape)
+                            .background(Color(0xFF388E3C).copy(alpha = 0.40f))
+                    )
+
+                    // Core Circle
+                    Box(
+                        modifier = Modifier
+                            .size(110.dp)
+                            .clip(CircleShape)
+                            .background(if (secondsLeft > 0) Color(0xFF4CAF50) else Color(0xFF1B5E20)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (secondsLeft > 0) {
+                                Text(
+                                    text = "${secondsLeft}s",
+                                    style = TextStyle(
+                                        fontSize = 32.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                Text(
+                                    text = if (isEng) "Breathe" else "Respira",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFC8E6C9)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(42.dp)
+                                )
+                            }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = breathingPhase,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (secondsLeft > 0) Color(0xFFA5D6A7) else Color(0xFF81C784),
+                    textAlign = TextAlign.Center
+                )
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = breathingPhase,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (secondsLeft > 0) Color(0xFFA5D6A7) else Color(0xFF81C784),
-                textAlign = TextAlign.Center
-            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(120.dp)
+                    .clip(CircleShape)
+                    .background(if (isStrict || isDailyCapReached) Color(0xFF2B1818) else Color(0xFF261E14)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isStrict) Icons.Default.Shield else Icons.Default.HourglassTop,
+                    contentDescription = null,
+                    tint = if (isStrict || isDailyCapReached) Color(0xFFFF8A80) else Color(0xFFFFB74D),
+                    modifier = Modifier.size(52.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -344,15 +429,21 @@ fun DirectBreathingBlockScreen(
         ) {
             // Main Button: Keep Focus (Go Home)
             Button(
-                onClick = onGoHome,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onGoHome()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EnigmaColors.FocusGreen,
+                    contentColor = Color.White
+                )
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(imageVector = Icons.Default.Home, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Home, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = AppStrings.get("btn_back_to_focus", isEng),
@@ -365,28 +456,6 @@ fun DirectBreathingBlockScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val isStrict = AppPreferences.isStrictModeEnabled()
-            val isHourlyLimitOn = AppPreferences.isHourlyLimitEnabled()
-            var remainingCooldownMillis by remember(packageName) {
-                mutableLongStateOf(AppPreferences.getRemainingHourlyCooldownMillis(packageName))
-            }
-            var dailyUsedMinutes by remember(packageName) {
-                mutableIntStateOf(AppPreferences.getDailyUsedMinutes())
-            }
-            var remainingDailyResetMillis by remember(packageName) {
-                mutableLongStateOf(AppPreferences.getRemainingDailyCapResetMillis())
-            }
-
-            LaunchedEffect(key1 = packageName) {
-                while (true) {
-                    val now = System.currentTimeMillis()
-                    remainingCooldownMillis = AppPreferences.getRemainingHourlyCooldownMillis(packageName, now)
-                    dailyUsedMinutes = AppPreferences.getDailyUsedMinutes(now)
-                    remainingDailyResetMillis = AppPreferences.getRemainingDailyCapResetMillis(now)
-                    delay(1000L)
-                }
-            }
-
             if (!isStrict && isHourlyLimitOn) {
                 Text(
                     text = String.format(
@@ -394,38 +463,46 @@ fun DirectBreathingBlockScreen(
                         dailyUsedMinutes,
                         AppPreferences.MAX_DAILY_UNLOCK_MINUTES
                     ),
-                    color = if (dailyUsedMinutes >= AppPreferences.MAX_DAILY_UNLOCK_MINUTES) Color(0xFFFF8A80) else Color(0xFFB0BEC5),
+                    color = if (dailyUsedMinutes >= AppPreferences.MAX_DAILY_UNLOCK_MINUTES) EnigmaColors.DangerRedSoft else EnigmaColors.TextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
 
-            val isDailyCapReached = isHourlyLimitOn && dailyUsedMinutes >= AppPreferences.MAX_DAILY_UNLOCK_MINUTES
-
-            if (!isStrict && !isDailyCapReached && remainingCooldownMillis == 0L) {
-                // Secondary Button: Temporary Unlock (Only if strict mode is OFF, under daily cap, and hourly quota available)
+            if (canUnlock) {
+                // Secondary Button: Temporary Unlock (readable contrast even while disabled / in grayscale)
                 OutlinedButton(
-                    onClick = onUnlockTemporary,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onUnlockTemporary()
+                    },
                     enabled = secondsLeft == 0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (secondsLeft == 0) EnigmaColors.WarningAmberSoft else EnigmaColors.BorderMuted
+                    )
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.HourglassTop,
                             contentDescription = null,
-                            tint = if (secondsLeft == 0) Color(0xFFFFB74D) else Color(0xFF555555),
+                            tint = if (secondsLeft == 0) EnigmaColors.WarningAmberSoft else EnigmaColors.TextDisabled,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (secondsLeft > 0) (if (isEng) "Pause for 1 min (Wait ${secondsLeft}s)" else "Pausa de 1 min (Espera $secondsLeft s)") else AppStrings.get("btn_use_1_min", isEng),
-                            color = if (secondsLeft == 0) Color(0xFFFFB74D) else Color(0xFF555555),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = TextStyle(
+                                color = if (secondsLeft == 0) EnigmaColors.WarningAmberSoft else EnigmaColors.TextDisabled,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            )
                         )
                     }
                 }

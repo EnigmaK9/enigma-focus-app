@@ -28,7 +28,7 @@ object AppPreferences {
     private const val KEY_HOURLY_COOLDOWN_UNTIL_PREFIX = "hourly_cooldown_until_"
     private const val KEY_DAILY_UNLOCK_MINUTES_USED = "daily_unlock_minutes_used"
     private const val KEY_DAILY_UNLOCK_DAY_KEY = "daily_unlock_day_key"
-    const val MAX_DAILY_UNLOCK_MINUTES = 15
+    const val MAX_DAILY_UNLOCK_MINUTES = 24
 
     // Default distraction packages
     val DEFAULT_POPULAR_PACKAGES = setOf(

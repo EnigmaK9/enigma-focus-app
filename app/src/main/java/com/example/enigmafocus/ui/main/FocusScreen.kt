@@ -1,9 +1,12 @@
 package com.example.enigmafocus.ui.main
 
 import android.app.TimePickerDialog
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +31,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
@@ -44,6 +47,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,13 +68,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.enigmafocus.data.AppPreferences
 import com.example.enigmafocus.data.AppStrings
 import com.example.enigmafocus.data.FocusInterval
+import com.example.enigmafocus.theme.EnigmaColors
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -83,6 +96,7 @@ fun FocusScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
     val isEng = state.isEnglish
 
@@ -113,10 +127,11 @@ fun FocusScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp)
+                    .padding(bottom = 14.dp)
                     .clickable { onNavigateToSettings() },
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF3E1F1F)),
-                shape = RoundedCornerShape(12.dp)
+                colors = CardDefaults.cardColors(containerColor = EnigmaColors.DangerTint),
+                border = BorderStroke(1.dp, EnigmaColors.BorderDanger.copy(alpha = 0.7f)),
+                shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -125,20 +140,20 @@ fun FocusScreen(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = Color(0xFFFF8A80),
-                        modifier = Modifier.size(24.dp)
+                        tint = EnigmaColors.DangerRedSoft,
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = warningTitle,
-                            color = Color(0xFFFF8A80),
+                            color = EnigmaColors.DangerRedSoft,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
                             text = warningSubtitle,
-                            color = Color(0xFFE0E0E0),
+                            color = EnigmaColors.TextSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -151,8 +166,9 @@ fun FocusScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF133E24)),
+                    .padding(bottom = 14.dp),
+                colors = CardDefaults.cardColors(containerColor = EnigmaColors.FocusGreenTint),
+                border = BorderStroke(1.dp, EnigmaColors.BorderActive.copy(alpha = 0.7f)),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
@@ -162,20 +178,20 @@ fun FocusScreen(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = Color(0xFF81C784),
-                        modifier = Modifier.size(26.dp)
+                        tint = EnigmaColors.FocusGreenLight,
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = AppStrings.get("active_interval_alert", isEng),
-                            color = Color(0xFF81C784),
+                            color = EnigmaColors.FocusGreenLight,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                         Text(
                             text = "${getLocalizedIntervalLabel(state.activeScheduledInterval.label, isEng)} (${state.activeScheduledInterval.formattedTimeRange()})",
-                            color = Color.White,
+                            color = EnigmaColors.TextPrimary,
                             fontSize = 13.sp
                         )
                     }
@@ -183,16 +199,51 @@ fun FocusScreen(
             }
         }
 
+        // Build active shield modes list for clear idle state communication
+        val activeShieldModes = remember(
+            state.isAlwaysBlockEnabled,
+            state.isHourlyLimitEnabled,
+            state.activeScheduledInterval,
+            isEng
+        ) {
+            buildList {
+                if (state.isAlwaysBlockEnabled) add(AppStrings.get("shield_always", isEng))
+                if (state.isHourlyLimitEnabled) add(AppStrings.get("shield_hourly", isEng))
+                if (state.activeScheduledInterval != null) add(AppStrings.get("shield_schedule", isEng))
+            }
+        }
+
         // Hero Focus Card
         val activeBgColor by animateColorAsState(
-            targetValue = if (state.isFocusActive) Color(0xFF1B3B2B) else Color(0xFF1E1E1E),
+            targetValue = if (state.isFocusActive) EnigmaColors.FocusGreenTint else EnigmaColors.Surface,
             label = "activeBgColor"
+        )
+        val activeBorderColor by animateColorAsState(
+            targetValue = when {
+                state.isFocusActive -> EnigmaColors.BorderActive
+                activeShieldModes.isNotEmpty() -> EnigmaColors.BorderMuted
+                else -> EnigmaColors.BorderSubtle
+            },
+            label = "activeBorderColor"
+        )
+
+        val totalMillis = (state.selectedDurationMinutes * 60_000L).coerceAtLeast(1L)
+        val targetProgress = when {
+            !state.isFocusActive -> 0f
+            state.remainingMillis > 0L -> (state.remainingMillis.toFloat() / totalMillis.toFloat()).coerceIn(0f, 1f)
+            else -> 1f
+        }
+        val animatedProgress by animateFloatAsState(
+            targetValue = targetProgress,
+            animationSpec = tween(durationMillis = 350),
+            label = "timerRingProgress"
         )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = activeBgColor)
+            colors = CardDefaults.cardColors(containerColor = activeBgColor),
+            border = BorderStroke(1.dp, activeBorderColor)
         ) {
             Column(
                 modifier = Modifier
@@ -200,70 +251,140 @@ fun FocusScreen(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(140.dp)
-                        .clip(CircleShape)
-                        .background(if (state.isFocusActive) Color(0xFF2E7D32) else Color(0xFF2A2A2A)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (state.isFocusActive) {
-                            val formattedTime = if (state.remainingMillis > 0) {
-                                val hours = TimeUnit.MILLISECONDS.toHours(state.remainingMillis)
-                                val minutes = TimeUnit.MILLISECONDS.toMinutes(state.remainingMillis) % 60
-                                val seconds = TimeUnit.MILLISECONDS.toSeconds(state.remainingMillis) % 60
-                                if (hours > 0) {
-                                    String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
-                                } else {
-                                    String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
-                                }
-                            } else {
-                                "ACTIVE"
-                            }
-                            Text(
-                                text = formattedTime,
-                                fontSize = if (state.remainingMillis >= 3600000L) 22.sp else 30.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = AppStrings.get("in_concentration", isEng),
-                                fontSize = 12.sp,
-                                color = Color(0xFFA5D6A7)
-                            )
-                        } else {
-                            val durationLabel = if (state.selectedDurationMinutes >= 60) {
-                                val h = state.selectedDurationMinutes / 60
-                                val m = state.selectedDurationMinutes % 60
-                                if (m == 0) "$h h" else "$h h $m m"
-                            } else {
-                                "${state.selectedDurationMinutes} min"
-                            }
+                // Idle Shield Status Pill so user knows protection is active even without a timed session
+                if (!state.isFocusActive && activeShieldModes.isNotEmpty()) {
+                    Surface(
+                        color = EnigmaColors.FocusGreenTintSubtle,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, EnigmaColors.BorderActive.copy(alpha = 0.55f)),
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                imageVector = if (state.selectedDurationMinutes >= 480) Icons.Default.Work else Icons.Default.Timer,
+                                imageVector = Icons.Default.Shield,
                                 contentDescription = null,
-                                tint = if (state.selectedDurationMinutes >= 480) Color(0xFF81C784) else Color(0xFF9E9E9E),
-                                modifier = Modifier.size(40.dp)
+                                tint = EnigmaColors.FocusGreenLight,
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = durationLabel,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                text = "${AppStrings.get("shield_status_active", isEng)} · ${activeShieldModes.joinToString(" · ")}",
+                                color = EnigmaColors.FocusGreenPale,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                // Hero Timer Circle with Grayscale-Friendly Progress Ring
+                Box(
+                    modifier = Modifier.size(156.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val trackColor = if (state.isFocusActive) {
+                        EnigmaColors.FocusGreenDark.copy(alpha = 0.45f)
+                    } else {
+                        EnigmaColors.BorderSubtle
+                    }
+                    val arcColor = EnigmaColors.FocusGreenLight
+
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 7.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        if (animatedProgress > 0f) {
+                            drawArc(
+                                color = arcColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f * animatedProgress,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(134.dp)
+                            .clip(CircleShape)
+                            .background(if (state.isFocusActive) EnigmaColors.FocusGreenDark else EnigmaColors.SurfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (state.isFocusActive) {
+                                val formattedTime = if (state.remainingMillis > 0) {
+                                    val hours = TimeUnit.MILLISECONDS.toHours(state.remainingMillis)
+                                    val minutes = TimeUnit.MILLISECONDS.toMinutes(state.remainingMillis) % 60
+                                    val seconds = TimeUnit.MILLISECONDS.toSeconds(state.remainingMillis) % 60
+                                    if (hours > 0) {
+                                        String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+                                    } else {
+                                        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                                    }
+                                } else {
+                                    "ACTIVE"
+                                }
+                                Text(
+                                    text = formattedTime,
+                                    style = TextStyle(
+                                        fontSize = if (state.remainingMillis >= 3600000L) 22.sp else 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                                Text(
+                                    text = AppStrings.get("in_concentration", isEng),
+                                    fontSize = 12.sp,
+                                    color = EnigmaColors.FocusGreenPale
+                                )
+                            } else {
+                                val durationLabel = if (state.selectedDurationMinutes >= 60) {
+                                    val h = state.selectedDurationMinutes / 60
+                                    val m = state.selectedDurationMinutes % 60
+                                    if (m == 0) "$h h" else "$h h $m m"
+                                } else {
+                                    "${state.selectedDurationMinutes} min"
+                                }
+                                Icon(
+                                    imageVector = if (state.selectedDurationMinutes >= 480) Icons.Default.Work else Icons.Default.Timer,
+                                    contentDescription = null,
+                                    tint = if (state.selectedDurationMinutes >= 480) EnigmaColors.FocusGreenLight else EnigmaColors.TextSecondary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = durationLabel,
+                                    style = TextStyle(
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EnigmaColors.TextPrimary,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = if (state.isFocusActive) AppStrings.get("focus_active_title", isEng) else AppStrings.get("focus_inactive_title", isEng),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = EnigmaColors.TextPrimary
                 )
 
                 Text(
@@ -272,27 +393,38 @@ fun FocusScreen(
                     else
                         AppStrings.get("focus_inactive_subtitle", isEng),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFB0B0B0),
+                    color = EnigmaColors.TextSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 6.dp)
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Start / Stop Main Button
+                // Start / Stop Main Button (explicit high-contrast white foreground)
                 if (state.isFocusActive) {
                     Button(
-                        onClick = { viewModel.stopFocusSession() },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.stopFocusSession()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EnigmaColors.DangerRed,
+                            contentColor = Color.White
+                        )
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Icon(Icons.Default.Stop, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(AppStrings.get("btn_stop_session", isEng), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = AppStrings.get("btn_stop_session", isEng),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
                         }
                     }
                 } else {
@@ -306,62 +438,94 @@ fun FocusScreen(
                     }
 
                     Button(
-                        onClick = { viewModel.startFocusSession() },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.startFocusSession()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EnigmaColors.FocusGreen,
+                            contentColor = Color.White
+                        )
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(buttonText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = buttonText,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
                         }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Duration Presets
+        // Compact Duration Presets (grayscale-safe borders, single-line centered labels)
         AnimatedVisibility(visible = !state.isFocusActive) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        25 to AppStrings.get("min_25", isEng),
-                        60 to AppStrings.get("hr_1", isEng),
-                        240 to AppStrings.get("hr_4", isEng),
-                        540 to AppStrings.get("hr_9_workday", isEng)
-                    ).forEach { (mins, label) ->
-                        FilterChip(
-                            selected = state.selectedDurationMinutes == mins,
-                            onClick = { viewModel.setDuration(mins) },
-                            label = { Text(label, fontSize = 12.sp) },
-                            modifier = Modifier.weight(1f),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF4CAF50),
-                                selectedLabelColor = Color.White,
-                                containerColor = Color(0xFF242424),
-                                labelColor = Color(0xFFB0B0B0)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    25 to AppStrings.get("min_25", isEng),
+                    60 to AppStrings.get("hr_1", isEng),
+                    240 to AppStrings.get("hr_4", isEng),
+                    540 to AppStrings.get("hr_9_workday", isEng)
+                ).forEach { (mins, label) ->
+                    val isSelected = state.selectedDurationMinutes == mins
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setDuration(mins)
+                        },
+                        label = {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
                             )
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = EnigmaColors.BorderSubtle,
+                            selectedBorderColor = EnigmaColors.FocusGreenPale,
+                            borderWidth = 1.dp,
+                            selectedBorderWidth = 1.5.dp
+                        ),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = EnigmaColors.FocusGreenDark,
+                            selectedLabelColor = Color.White,
+                            containerColor = EnigmaColors.Surface,
+                            labelColor = EnigmaColors.TextSecondary
                         )
-                    }
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         // Scheduled Focus Intervals Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+            colors = CardDefaults.cardColors(containerColor = EnigmaColors.Surface),
+            border = BorderStroke(1.dp, EnigmaColors.BorderSubtle)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Row(
@@ -369,16 +533,16 @@ fun FocusScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = AppStrings.get("intervals_card_title", isEng),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = EnigmaColors.TextPrimary
                         )
                         Text(
                             text = AppStrings.get("intervals_card_subtitle", isEng),
-                            color = Color(0xFF8E8E8E),
+                            color = EnigmaColors.TextMuted,
                             fontSize = 12.sp
                         )
                     }
@@ -387,28 +551,33 @@ fun FocusScreen(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = AppStrings.get("btn_add_interval", isEng),
-                            tint = Color(0xFF81C784)
+                            tint = EnigmaColors.FocusGreenLight
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 state.scheduledIntervals.forEach { interval ->
                     val isCurrentActive = interval.isCurrentlyActive()
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 4.dp)
+                            .clickable { intervalToEdit = interval },
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isCurrentActive) Color(0xFF183D29) else Color(0xFF282828)
+                            containerColor = if (isCurrentActive) EnigmaColors.FocusGreenTint else EnigmaColors.SurfaceElevated
+                        ),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isCurrentActive) EnigmaColors.BorderActive else EnigmaColors.BorderSubtle
                         )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -416,15 +585,17 @@ fun FocusScreen(
                                     Text(
                                         text = getLocalizedIntervalLabel(interval.label, isEng),
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        fontSize = 15.sp
+                                        color = EnigmaColors.TextPrimary,
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (isCurrentActive) {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0xFF2E7D32))
+                                                .background(EnigmaColors.FocusGreenDark)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
@@ -443,21 +614,26 @@ fun FocusScreen(
                                     Icon(
                                         imageVector = Icons.Default.Alarm,
                                         contentDescription = null,
-                                        tint = if (isCurrentActive) Color(0xFF81C784) else Color(0xFFB0B0B0),
+                                        tint = if (isCurrentActive) EnigmaColors.FocusGreenLight else EnigmaColors.TextSecondary,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = interval.formattedTimeRange(),
-                                        color = if (isCurrentActive) Color(0xFF81C784) else Color(0xFFE0E0E0),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        style = TextStyle(
+                                            color = if (isCurrentActive) EnigmaColors.FocusGreenLight else EnigmaColors.TextSecondary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        )
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "• ${interval.formattedDays(isEng)}",
-                                        color = Color(0xFF9E9E9E),
-                                        fontSize = 12.sp
+                                        color = EnigmaColors.TextMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -466,302 +642,162 @@ fun FocusScreen(
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit",
-                                    tint = Color(0xFFB0B0B0),
+                                    tint = EnigmaColors.TextSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
 
                             Switch(
                                 checked = interval.isEnabled,
-                                onCheckedChange = { viewModel.toggleInterval(interval.id) },
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleInterval(interval.id)
+                                },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF4CAF50)
+                                    checkedTrackColor = EnigmaColors.FocusGreen,
+                                    uncheckedThumbColor = EnigmaColors.TextSecondary,
+                                    uncheckedTrackColor = EnigmaColors.Surface
                                 )
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { isCreatingNewInterval = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF81C784))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(AppStrings.get("btn_add_interval", isEng), color = Color(0xFF81C784))
+                // Show full-width CTA only when there are no schedules yet (avoids duplicating top-right +)
+                if (state.scheduledIntervals.isEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { isCreatingNewInterval = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, EnigmaColors.BorderActive.copy(alpha = 0.6f))
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = EnigmaColors.FocusGreenLight)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(AppStrings.get("btn_add_interval", isEng), color = EnigmaColors.FocusGreenLight)
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Direct Controls Card
+        // Direct Controls Card (full-row clickable toggles, consistent icon states, hairline dividers)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+            colors = CardDefaults.cardColors(containerColor = EnigmaColors.Surface),
+            border = BorderStroke(1.dp, EnigmaColors.BorderSubtle)
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Text(
                     text = AppStrings.get("phone_controls_title", isEng),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    color = EnigmaColors.TextPrimary,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
 
                 // 1. DIRECT Manual Grayscale Toggle
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (state.isGrayscaleActive) Color(0xFF2E7D32) else Color(0xFF2C2C2C)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ColorLens,
-                            contentDescription = null,
-                            tint = if (state.isGrayscaleActive) Color.White else Color(0xFF9E9E9E),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.get("grayscale_mode_title", isEng),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = if (state.isGrayscaleActive) AppStrings.get("grayscale_mode_active", isEng) else AppStrings.get("grayscale_mode_inactive", isEng),
-                            color = if (state.isGrayscaleActive) Color(0xFF81C784) else Color(0xFF8E8E8E),
-                            fontSize = 12.sp,
-                            fontWeight = if (state.isGrayscaleActive) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                    Switch(
-                        checked = state.isGrayscaleActive,
-                        onCheckedChange = {
-                            if (state.hasSecureSettingsPermission) {
-                                viewModel.toggleGrayscale()
-                            } else {
-                                onNavigateToSettings()
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF4CAF50)
-                        )
-                    )
-                }
-
-                // 2. Auto Grayscale Option on Focus Start
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2C2C2C)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = null,
-                            tint = if (state.isAutoGrayscaleEnabled) Color(0xFF81C784) else Color(0xFF9E9E9E),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.get("auto_grayscale_title", isEng),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = AppStrings.get("auto_grayscale_desc", isEng),
-                            color = Color(0xFF8E8E8E),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = state.isAutoGrayscaleEnabled,
-                        onCheckedChange = { viewModel.setAutoGrayscale(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF4CAF50)
-                        )
-                    )
-                }
-
-                // 3. Strict Mode (No breaks)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2C2C2C)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = null,
-                            tint = if (state.isStrictModeEnabled) Color(0xFFFFB74D) else Color(0xFF9E9E9E),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.get("strict_mode_title", isEng),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = AppStrings.get("strict_mode_desc", isEng),
-                            color = Color(0xFF8E8E8E),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = state.isStrictModeEnabled,
-                        onCheckedChange = { viewModel.setStrictMode(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFFF9800)
-                        )
-                    )
-                }
-
-                // 4. Always Block Switch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2C2C2C)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Block,
-                            contentDescription = null,
-                            tint = Color(0xFFE57373),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.get("always_block_title", isEng),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = AppStrings.get("always_block_desc", isEng),
-                            color = Color(0xFF8E8E8E),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = state.isAlwaysBlockEnabled,
-                        onCheckedChange = { viewModel.setAlwaysBlock(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF4CAF50)
-                        )
-                    )
-                }
-
-                // 5. 1 Min / Hour Limit per App Switch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2C2C2C)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = null,
-                            tint = if (state.isHourlyLimitEnabled) Color(0xFF81C784) else Color(0xFF9E9E9E),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.get("hourly_limit_title", isEng),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = AppStrings.get("hourly_limit_desc", isEng),
-                            color = Color(0xFF8E8E8E),
-                            fontSize = 12.sp
-                        )
-                        if (state.isHourlyLimitEnabled) {
-                            Text(
-                                text = String.format(
-                                    AppStrings.get("daily_usage_counter", isEng),
-                                    state.dailyUsedMinutes,
-                                    com.example.enigmafocus.data.AppPreferences.MAX_DAILY_UNLOCK_MINUTES
-                                ),
-                                color = if (state.dailyUsedMinutes >= com.example.enigmafocus.data.AppPreferences.MAX_DAILY_UNLOCK_MINUTES) {
-                                    Color(0xFFFF8A80)
-                                } else {
-                                    Color(0xFF81C784)
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                ControlToggleRow(
+                    icon = Icons.Default.ColorLens,
+                    title = AppStrings.get("grayscale_mode_title", isEng),
+                    subtitle = if (state.isGrayscaleActive) AppStrings.get("grayscale_mode_active", isEng) else AppStrings.get("grayscale_mode_inactive", isEng),
+                    subtitleColor = if (state.isGrayscaleActive) EnigmaColors.FocusGreenLight else EnigmaColors.TextMuted,
+                    checked = state.isGrayscaleActive,
+                    activeIconContainer = EnigmaColors.FocusGreenDark,
+                    activeIconTint = Color.White,
+                    activeTrackColor = EnigmaColors.FocusGreen,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (state.hasSecureSettingsPermission) {
+                            viewModel.toggleGrayscale()
+                        } else {
+                            onNavigateToSettings()
                         }
                     }
-                    Switch(
-                        checked = state.isHourlyLimitEnabled,
-                        onCheckedChange = { viewModel.setHourlyLimit(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF4CAF50)
+                )
+
+                HorizontalDivider(color = EnigmaColors.BorderSubtle.copy(alpha = 0.7f))
+
+                // 2. Auto Grayscale Option on Focus Start
+                ControlToggleRow(
+                    icon = Icons.Default.Timer,
+                    title = AppStrings.get("auto_grayscale_title", isEng),
+                    subtitle = AppStrings.get("auto_grayscale_desc", isEng),
+                    checked = state.isAutoGrayscaleEnabled,
+                    activeIconContainer = EnigmaColors.FocusGreenTint,
+                    activeIconTint = EnigmaColors.FocusGreenLight,
+                    activeTrackColor = EnigmaColors.FocusGreen,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setAutoGrayscale(it)
+                    }
+                )
+
+                HorizontalDivider(color = EnigmaColors.BorderSubtle.copy(alpha = 0.7f))
+
+                // 3. Strict Mode (No breaks)
+                ControlToggleRow(
+                    icon = Icons.Default.Security,
+                    title = AppStrings.get("strict_mode_title", isEng),
+                    subtitle = AppStrings.get("strict_mode_desc", isEng),
+                    checked = state.isStrictModeEnabled,
+                    activeIconContainer = EnigmaColors.WarningTint,
+                    activeIconTint = EnigmaColors.WarningAmberSoft,
+                    activeTrackColor = EnigmaColors.WarningAmber,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setStrictMode(it)
+                    }
+                )
+
+                HorizontalDivider(color = EnigmaColors.BorderSubtle.copy(alpha = 0.7f))
+
+                // 4. Always Block Switch (now consistently muted when OFF)
+                ControlToggleRow(
+                    icon = Icons.Default.Block,
+                    title = AppStrings.get("always_block_title", isEng),
+                    subtitle = AppStrings.get("always_block_desc", isEng),
+                    checked = state.isAlwaysBlockEnabled,
+                    activeIconContainer = EnigmaColors.DangerTint,
+                    activeIconTint = EnigmaColors.DangerRedSoft,
+                    activeTrackColor = EnigmaColors.FocusGreen,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setAlwaysBlock(it)
+                    }
+                )
+
+                HorizontalDivider(color = EnigmaColors.BorderSubtle.copy(alpha = 0.7f))
+
+                // 5. 1 Min / Hour Limit per App Switch
+                ControlToggleRow(
+                    icon = Icons.Default.Timer,
+                    title = AppStrings.get("hourly_limit_title", isEng),
+                    subtitle = AppStrings.get("hourly_limit_desc", isEng),
+                    extraLine = if (state.isHourlyLimitEnabled) {
+                        String.format(
+                            AppStrings.get("daily_usage_counter", isEng),
+                            state.dailyUsedMinutes,
+                            AppPreferences.MAX_DAILY_UNLOCK_MINUTES
                         )
-                    )
-                }
+                    } else null,
+                    extraLineColor = if (state.dailyUsedMinutes >= AppPreferences.MAX_DAILY_UNLOCK_MINUTES) {
+                        EnigmaColors.DangerRedSoft
+                    } else {
+                        EnigmaColors.FocusGreenLight
+                    },
+                    checked = state.isHourlyLimitEnabled,
+                    activeIconContainer = EnigmaColors.FocusGreenTint,
+                    activeIconTint = EnigmaColors.FocusGreenLight,
+                    activeTrackColor = EnigmaColors.FocusGreen,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setHourlyLimit(it)
+                    }
+                )
             }
         }
 
@@ -805,7 +841,7 @@ fun FocusScreen(
                 Text(
                     text = if (intervalToEdit != null) (if (isEng) "Edit Interval" else "Editar Intervalo") else (if (isEng) "New Interval" else "Nuevo Intervalo"),
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = EnigmaColors.TextPrimary
                 )
             },
             text = {
@@ -815,17 +851,23 @@ fun FocusScreen(
                         onValueChange = { label = it },
                         label = { Text(if (isEng) "Label (e.g. Workday)" else "Nombre (ej. Jornada)") },
                         modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF4CAF50),
-                            unfocusedBorderColor = Color(0xFF424242),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = EnigmaColors.FocusGreen,
+                            unfocusedBorderColor = EnigmaColors.BorderMuted,
+                            focusedTextColor = EnigmaColors.TextPrimary,
+                            unfocusedTextColor = EnigmaColors.TextPrimary
                         )
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Text(if (isEng) "Time Range:" else "Horario de bloqueo:", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        text = if (isEng) "Time Range:" else "Horario de bloqueo:",
+                        color = EnigmaColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
@@ -846,15 +888,19 @@ fun FocusScreen(
                                 ).show()
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, EnigmaColors.BorderMuted)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (isEng) "Start" else "Inicio", fontSize = 11.sp, color = Color(0xFFB0B0B0))
+                                Text(if (isEng) "Start" else "Inicio", fontSize = 11.sp, color = EnigmaColors.TextSecondary)
                                 Text(
                                     String.format(Locale.getDefault(), "%02d:%02d", startHour, startMinute),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF81C784)
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EnigmaColors.FocusGreenLight,
+                                        fontFeatureSettings = "tnum"
+                                    )
                                 )
                             }
                         }
@@ -875,15 +921,19 @@ fun FocusScreen(
                                 ).show()
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, EnigmaColors.BorderMuted)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (isEng) "End" else "Fin", fontSize = 11.sp, color = Color(0xFFB0B0B0))
+                                Text(if (isEng) "End" else "Fin", fontSize = 11.sp, color = EnigmaColors.TextSecondary)
                                 Text(
                                     String.format(Locale.getDefault(), "%02d:%02d", endHour, endMinute),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF81C784)
+                                    style = TextStyle(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EnigmaColors.FocusGreenLight,
+                                        fontFeatureSettings = "tnum"
+                                    )
                                 )
                             }
                         }
@@ -891,7 +941,12 @@ fun FocusScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Text(if (isEng) "Active Days:" else "Días activos:", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        text = if (isEng) "Active Days:" else "Días activos:",
+                        color = EnigmaColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     FlowRow(
@@ -911,10 +966,10 @@ fun FocusScreen(
                                 },
                                 label = { Text(dayName, fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF4CAF50),
+                                    selectedContainerColor = EnigmaColors.FocusGreenDark,
                                     selectedLabelColor = Color.White,
-                                    containerColor = Color(0xFF2C2C2C),
-                                    labelColor = Color(0xFFB0B0B0)
+                                    containerColor = EnigmaColors.SurfaceElevated,
+                                    labelColor = EnigmaColors.TextSecondary
                                 )
                             )
                         }
@@ -937,9 +992,12 @@ fun FocusScreen(
                         isCreatingNewInterval = false
                         intervalToEdit = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EnigmaColors.FocusGreen,
+                        contentColor = Color.White
+                    )
                 ) {
-                    Text(if (isEng) "Save" else "Guardar", color = Color.White)
+                    Text(if (isEng) "Save" else "Guardar", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -952,7 +1010,7 @@ fun FocusScreen(
                                 intervalToEdit = null
                             }
                         ) {
-                            Text(if (isEng) "Delete" else "Eliminar", color = Color(0xFFFF8A80))
+                            Text(if (isEng) "Delete" else "Eliminar", color = EnigmaColors.DangerRedSoft)
                         }
                     }
                     TextButton(
@@ -961,11 +1019,85 @@ fun FocusScreen(
                             intervalToEdit = null
                         }
                     ) {
-                        Text(if (isEng) "Cancel" else "Cancelar", color = Color(0xFFB0B0B0))
+                        Text(AppStrings.get("btn_cancel", isEng), color = EnigmaColors.TextSecondary)
                     }
                 }
             },
-            containerColor = Color(0xFF1E1E1E)
+            containerColor = EnigmaColors.Surface
+        )
+    }
+}
+
+@Composable
+private fun ControlToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    activeIconContainer: Color,
+    activeIconTint: Color,
+    activeTrackColor: Color,
+    subtitleColor: Color = EnigmaColors.TextMuted,
+    extraLine: String? = null,
+    extraLineColor: Color = EnigmaColors.FocusGreenLight,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (checked) activeIconContainer else EnigmaColors.SurfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) activeIconTint else EnigmaColors.TextMuted,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontWeight = FontWeight.SemiBold,
+                color = EnigmaColors.TextPrimary,
+                fontSize = 15.sp
+            )
+            Text(
+                text = subtitle,
+                color = subtitleColor,
+                fontSize = 12.sp,
+                fontWeight = if (subtitleColor != EnigmaColors.TextMuted) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (extraLine != null) {
+                Text(
+                    text = extraLine,
+                    color = extraLineColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = activeTrackColor,
+                uncheckedThumbColor = EnigmaColors.TextSecondary,
+                uncheckedTrackColor = EnigmaColors.SurfaceElevated
+            )
         )
     }
 }

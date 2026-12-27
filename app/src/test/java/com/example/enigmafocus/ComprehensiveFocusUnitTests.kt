@@ -221,7 +221,7 @@ class ComprehensiveFocusUnitTests {
         assertEquals(expected, generated)
     }
 
-    // 6. 1-Minute-Per-Hour-Per-App Limit Tests (24/7 enforcement, resets every clock hour at :00, max 15 min/day)
+    // 6. 1-Minute-Per-Hour-Per-App Limit Tests (24/7 enforcement, resets every clock hour at :00, max 24 min/day)
     @Test
     fun testHourlyLimit_enforcesOneMinutePerHourAtAnyTime() {
         AppPreferences.clearTemporaryWhitelist()
@@ -329,7 +329,7 @@ class ComprehensiveFocusUnitTests {
         }
         val tBase = calBase.timeInMillis
 
-        // Simulate 15 one-minute unlocks across apps on the same day
+        // Simulate 24 one-minute unlocks across apps on the same day
         for (i in 1..AppPreferences.MAX_DAILY_UNLOCK_MINUTES) {
             val pkg = "com.example.distraction.$i"
             assertTrue(AppPreferences.canUseTemporaryUnlock(pkg, tBase))
@@ -337,7 +337,7 @@ class ComprehensiveFocusUnitTests {
             assertEquals(i, AppPreferences.getDailyUsedMinutes(tBase))
         }
 
-        // After 15 minutes used today, even a fresh app in the next hour is blocked until midnight
+        // After 24 minutes used today, even a fresh app in the next hour is blocked until midnight
         val calNextHour = Calendar.getInstance().apply {
             set(2026, Calendar.NOVEMBER, 24, 9, 0, 0)
             set(Calendar.MILLISECOND, 0)
