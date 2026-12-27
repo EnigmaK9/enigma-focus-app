@@ -9,13 +9,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +63,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -329,14 +335,32 @@ fun DirectBreathingBlockScreen(
             )
         }
 
-        // Center Area: Breathing Bubble ONLY when unlock is available; otherwise clear locked indicator
+        // Center Area: Breathing Bubble with 10s countdown ring when unlock is available; otherwise clear locked timer/shield
+        val ambientGlowColor = when {
+            canUnlock -> EnigmaColors.FocusGreen.copy(alpha = 0.14f)
+            isStrict || isDailyCapReached -> EnigmaColors.DangerRedSoft.copy(alpha = 0.12f)
+            else -> EnigmaColors.WarningAmberSoft.copy(alpha = 0.12f)
+        }
+        val ringProgress by animateFloatAsState(
+            targetValue = (secondsLeft / 10f).coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 300),
+            label = "breatheRingProgress"
+        )
+
         if (canUnlock) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(vertical = 12.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(220.dp),
+                    modifier = Modifier
+                        .size(236.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(ambientGlowColor, Color.Transparent)
+                            ),
+                            shape = CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     // Outer pulsating halo
@@ -345,24 +369,45 @@ fun DirectBreathingBlockScreen(
                             .size(200.dp)
                             .scale(breatheScale)
                             .clip(CircleShape)
-                            .background(Color(0xFF2E7D32).copy(alpha = 0.25f))
+                            .background(EnigmaColors.FocusGreenDark.copy(alpha = 0.25f))
                     )
 
                     // Middle ring
                     Box(
                         modifier = Modifier
-                            .size(150.dp)
+                            .size(152.dp)
                             .scale(breatheScale * 0.92f)
                             .clip(CircleShape)
                             .background(Color(0xFF388E3C).copy(alpha = 0.40f))
                     )
+
+                    // 10-second countdown progress ring around core
+                    Canvas(modifier = Modifier.size(126.dp)) {
+                        val strokeWidth = 5.dp.toPx()
+                        drawArc(
+                            color = EnigmaColors.FocusGreenPale.copy(alpha = 0.22f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        if (ringProgress > 0f) {
+                            drawArc(
+                                color = EnigmaColors.FocusGreenPale,
+                                startAngle = -90f,
+                                sweepAngle = 360f * ringProgress,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
 
                     // Core Circle
                     Box(
                         modifier = Modifier
                             .size(110.dp)
                             .clip(CircleShape)
-                            .background(if (secondsLeft > 0) Color(0xFF4CAF50) else Color(0xFF1B5E20)),
+                            .background(if (secondsLeft > 0) EnigmaColors.FocusGreen else EnigmaColors.FocusGreenDark),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -393,30 +438,87 @@ fun DirectBreathingBlockScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = breathingPhase,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (secondsLeft > 0) Color(0xFFA5D6A7) else Color(0xFF81C784),
+                    color = if (secondsLeft > 0) EnigmaColors.FocusGreenPale else EnigmaColors.FocusGreenLight,
                     textAlign = TextAlign.Center
                 )
             }
         } else {
+            // Prominent locked centerpiece showing exact remaining time at a glance
+            val lockedTint = if (isStrict || isDailyCapReached) EnigmaColors.DangerRedSoft else EnigmaColors.WarningAmberSoft
+            val lockedBg = if (isStrict || isDailyCapReached) EnigmaColors.DangerTint else EnigmaColors.WarningTint
+            val lockedBorder = if (isStrict || isDailyCapReached) EnigmaColors.BorderDanger else EnigmaColors.BorderWarning
+
+            val centerWaitLabel = when {
+                isStrict -> null
+                isDailyCapReached -> {
+                    val totalMinutes = ((remainingDailyResetMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
+                    if (totalMinutes >= 60L) {
+                        val h = totalMinutes / 60L
+                        val m = totalMinutes % 60L
+                        if (m > 0L) "${h}h ${m}m" else "${h}h"
+                    } else {
+                        "${totalMinutes}m"
+                    }
+                }
+                else -> "${cooldownMinutes}m"
+            }
+
             Box(
                 modifier = Modifier
-                    .size(120.dp)
-                    .clip(CircleShape)
-                    .background(if (isStrict || isDailyCapReached) Color(0xFF2B1818) else Color(0xFF261E14)),
+                    .size(200.dp)
+                    .background(
+                        Brush.radialGradient(colors = listOf(ambientGlowColor, Color.Transparent)),
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (isStrict) Icons.Default.Shield else Icons.Default.HourglassTop,
-                    contentDescription = null,
-                    tint = if (isStrict || isDailyCapReached) Color(0xFFFF8A80) else Color(0xFFFFB74D),
-                    modifier = Modifier.size(52.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(144.dp)
+                        .clip(CircleShape)
+                        .background(lockedBg)
+                        .border(1.5.dp, lockedBorder.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (centerWaitLabel != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassTop,
+                                contentDescription = null,
+                                tint = lockedTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = centerWaitLabel,
+                                style = TextStyle(
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EnigmaColors.TextPrimary,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                            Text(
+                                text = AppStrings.get("available_in_short", isEng),
+                                fontSize = 11.sp,
+                                color = lockedTint
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = lockedTint,
+                            modifier = Modifier.size(54.dp)
+                        )
+                    }
+                }
             }
         }
 

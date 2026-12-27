@@ -29,6 +29,16 @@ object AppStrings {
         "shield_always" to "24/7 Block",
         "shield_hourly" to "1m/hr",
         "shield_schedule" to "Schedule",
+        "status_pill_focusing" to "Focusing",
+        "status_pill_shield" to "Shield On",
+        "status_pill_idle" to "Standby",
+        "intervals_empty_hint" to "No schedules configured yet",
+        "filter_all_apps" to "All (%d)",
+        "filter_blocked_apps" to "Blocked (%d)",
+        "health_all_ok" to "All Set",
+        "health_attention" to "%d/%d Ready",
+        "toast_cli_copied" to "CLI commands copied to clipboard",
+        "available_in_short" to "Available in",
 
         // Scheduled Intervals
         "intervals_card_title" to "Schedules & Intervals",
@@ -172,6 +182,16 @@ object AppStrings {
         "shield_always" to "Bloqueo 24/7",
         "shield_hourly" to "1m/h",
         "shield_schedule" to "Horario",
+        "status_pill_focusing" to "Enfocado",
+        "status_pill_shield" to "Escudo Activo",
+        "status_pill_idle" to "En espera",
+        "intervals_empty_hint" to "Sin horarios configurados todavía",
+        "filter_all_apps" to "Todas (%d)",
+        "filter_blocked_apps" to "Bloqueadas (%d)",
+        "health_all_ok" to "Todo listo",
+        "health_attention" to "%d/%d Listos",
+        "toast_cli_copied" to "Comandos CLI copiados al portapapeles",
+        "available_in_short" to "Disponible en",
 
         // Scheduled Intervals
         "intervals_card_title" to "Horarios e Intervalos",

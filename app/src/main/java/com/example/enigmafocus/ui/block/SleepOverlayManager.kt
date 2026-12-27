@@ -9,10 +9,12 @@ import android.view.WindowManager
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -315,13 +319,29 @@ fun SleepNudgeScreen(
                 )
             }
 
-            // Central Moon & Mindful Breathing Circle
+            // Central Moon & Mindful Breathing Circle with smooth 10s progress ring + ambient glow
+            val sleepRingProgress by animateFloatAsState(
+                targetValue = (secondsLeft / 10f).coerceIn(0f, 1f),
+                animationSpec = tween(durationMillis = 300),
+                label = "sleepRingProgress"
+            )
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(vertical = 8.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(190.dp),
+                    modifier = Modifier
+                        .size(216.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    EnigmaColors.SleepIndigo.copy(alpha = 0.22f),
+                                    Color.Transparent
+                                )
+                            ),
+                            shape = CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     // Outer pulsating halo
@@ -330,7 +350,7 @@ fun SleepNudgeScreen(
                             .size(180.dp)
                             .scale(moonScale)
                             .clip(CircleShape)
-                            .background(Color(0xFF3F51B5).copy(alpha = 0.22f))
+                            .background(EnigmaColors.SleepIndigo.copy(alpha = 0.22f))
                     )
 
                     // Middle ring
@@ -342,13 +362,34 @@ fun SleepNudgeScreen(
                             .background(Color(0xFF303F9F).copy(alpha = 0.35f))
                     )
 
+                    // 10-second countdown progress ring around core
+                    Canvas(modifier = Modifier.size(116.dp)) {
+                        val strokeWidth = 5.dp.toPx()
+                        drawArc(
+                            color = EnigmaColors.SleepMoon.copy(alpha = 0.2f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        if (sleepRingProgress > 0f) {
+                            drawArc(
+                                color = EnigmaColors.SleepMoon,
+                                startAngle = -90f,
+                                sweepAngle = 360f * sleepRingProgress,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+
                     // Core Circle
                     Box(
                         modifier = Modifier
                             .size(100.dp)
                             .clip(CircleShape)
                             .background(
-                                if (secondsLeft > 0) Color(0xFF3F51B5) else Color(0xFF1A237E)
+                                if (secondsLeft > 0) EnigmaColors.SleepIndigo else EnigmaColors.SleepIndigoDark
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -372,7 +413,7 @@ fun SleepNudgeScreen(
                                 Icon(
                                     imageVector = Icons.Default.Bedtime,
                                     contentDescription = null,
-                                    tint = Color(0xFFFFE082),
+                                    tint = EnigmaColors.SleepMoon,
                                     modifier = Modifier.size(40.dp)
                                 )
                             }
@@ -386,7 +427,7 @@ fun SleepNudgeScreen(
                     text = breathingPhase,
                     style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (secondsLeft > 0) Color(0xFF9FA8DA) else Color(0xFFFFE082),
+                    color = if (secondsLeft > 0) EnigmaColors.SleepIndigoSoft else EnigmaColors.SleepMoon,
                     textAlign = TextAlign.Center
                 )
             }

@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -117,7 +118,14 @@ fun SettingsScreen(
             .verticalScroll(scrollState)
             .padding(16.dp)
     ) {
-        // Top Header
+        val readyChecks = listOf(
+            state.isAccessibilityEnabled && state.isAccessibilityConnected,
+            state.isIgnoringBatteryOptimizations,
+            state.hasSecureSettingsPermission
+        ).count { it }
+        val allChecksReady = readyChecks == 3
+
+        // Top Header with Permission Health Pill + Animated Refresh Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -137,24 +145,47 @@ fun SettingsScreen(
                 )
             }
 
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    refreshSpinCount++
-                    viewModel.refreshState()
-                    Toast.makeText(
-                        context,
-                        AppStrings.get("toast_state_refreshed", isEng),
-                        Toast.LENGTH_SHORT
-                    ).show()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = if (allChecksReady) EnigmaColors.FocusGreenTint else EnigmaColors.WarningTint,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (allChecksReady) EnigmaColors.BorderActive.copy(alpha = 0.65f) else EnigmaColors.BorderWarning.copy(alpha = 0.7f)
+                    )
+                ) {
+                    Text(
+                        text = if (allChecksReady) {
+                            AppStrings.get("health_all_ok", isEng)
+                        } else {
+                            String.format(AppStrings.get("health_attention", isEng), readyChecks, 3)
+                        },
+                        color = if (allChecksReady) EnigmaColors.FocusGreenPale else EnigmaColors.WarningAmberSoft,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh",
-                    tint = EnigmaColors.FocusGreenLight,
-                    modifier = Modifier.rotate(refreshRotation)
-                )
+
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        refreshSpinCount++
+                        viewModel.refreshState()
+                        Toast.makeText(
+                            context,
+                            AppStrings.get("toast_state_refreshed", isEng),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        tint = EnigmaColors.FocusGreenLight,
+                        modifier = Modifier.rotate(refreshRotation)
+                    )
+                }
             }
         }
 
@@ -789,6 +820,7 @@ fun SettingsScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        val cliCommands = "adb shell am broadcast -a com.example.enigmafocus.action.START_SESSION --ei duration_minutes 45\n\nadb shell am broadcast -a com.example.enigmafocus.action.TOGGLE_GRAYSCALE"
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -796,12 +828,37 @@ fun SettingsScreen(
                                 .background(EnigmaColors.CodeBackground)
                                 .padding(10.dp)
                         ) {
-                            Text(
-                                text = "adb shell am broadcast -a com.example.enigmafocus.action.START_SESSION --ei duration_minutes 45\n\nadb shell am broadcast -a com.example.enigmafocus.action.TOGGLE_GRAYSCALE",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = EnigmaColors.InfoBlue
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = cliCommands,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = EnigmaColors.InfoBlue,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Enigma Focus CLI", cliCommands))
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.get("toast_cli_copied", isEng),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Copy",
+                                        tint = EnigmaColors.TextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

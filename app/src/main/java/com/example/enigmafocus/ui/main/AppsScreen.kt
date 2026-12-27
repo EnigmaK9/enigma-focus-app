@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -35,17 +34,24 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,19 +76,69 @@ fun AppsScreen(
     val isEng = state.isEnglish
     val haptic = LocalHapticFeedback.current
     val showPackageName = state.searchQuery.isNotBlank()
+    var showBlockedOnly by rememberSaveable { mutableStateOf(false) }
+
+    val totalBlockedCount = remember(state.installedApps) {
+        state.installedApps.count { it.isBlocked }
+    }
+    val displayedApps = remember(state.filteredApps, showBlockedOnly) {
+        if (showBlockedOnly) state.filteredApps.filter { it.isBlocked } else state.filteredApps
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+        // Consistent Minimal Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = AppStrings.get("apps_title", isEng),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EnigmaColors.TextPrimary
+                )
+                Text(
+                    text = AppStrings.get("apps_subtitle", isEng),
+                    color = EnigmaColors.TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                color = if (totalBlockedCount > 0) EnigmaColors.DangerTint else EnigmaColors.Surface,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (totalBlockedCount > 0) EnigmaColors.BorderDanger.copy(alpha = 0.65f) else EnigmaColors.BorderSubtle
+                )
+            ) {
+                Text(
+                    text = "$totalBlockedCount",
+                    color = if (totalBlockedCount > 0) EnigmaColors.DangerRedSoft else EnigmaColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
         // Pinned Search Bar
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = { viewModel.onSearchQueryChange(it) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(vertical = 4.dp),
             placeholder = { Text(AppStrings.get("search_placeholder", isEng), color = EnigmaColors.TextMuted) },
             leadingIcon = {
                 Icon(Icons.Default.Search, contentDescription = null, tint = EnigmaColors.TextMuted)
@@ -105,7 +162,7 @@ fun AppsScreen(
             )
         )
 
-        // Scrollable header cards + App list so vertical space is maximized while browsing
+        // Scrollable header cards + Filter pills + App list
         if (state.isLoadingApps) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -123,14 +180,14 @@ fun AppsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
             ) {
                 if (state.searchQuery.isBlank()) {
                     item(key = "header_presets") {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 6.dp),
+                                .padding(vertical = 5.dp),
                             colors = CardDefaults.cardColors(containerColor = EnigmaColors.Surface),
                             border = BorderStroke(1.dp, EnigmaColors.BorderSubtle),
                             shape = RoundedCornerShape(14.dp)
@@ -250,30 +307,80 @@ fun AppsScreen(
                     }
                 }
 
-                item(key = "header_counts") {
+                // Interactive All / Blocked Segmented Filter Pills
+                item(key = "header_filters") {
+                    val filteredBlockedCount = state.filteredApps.count { it.isBlocked }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val blockedCount = state.installedApps.count { it.isBlocked }
-                        Text(
-                            text = if (isEng) "$blockedCount apps blocked" else "$blockedCount apps bloqueadas",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EnigmaColors.FocusGreenLight,
-                            fontWeight = FontWeight.SemiBold
+                        FilterChip(
+                            selected = !showBlockedOnly,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showBlockedOnly = false
+                            },
+                            label = {
+                                Text(
+                                    text = String.format(AppStrings.get("filter_all_apps", isEng), state.filteredApps.size),
+                                    fontSize = 12.sp,
+                                    fontWeight = if (!showBlockedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = !showBlockedOnly,
+                                borderColor = EnigmaColors.BorderSubtle,
+                                selectedBorderColor = EnigmaColors.FocusGreenPale
+                            ),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EnigmaColors.FocusGreenTint,
+                                selectedLabelColor = EnigmaColors.FocusGreenPale,
+                                containerColor = EnigmaColors.Surface,
+                                labelColor = EnigmaColors.TextSecondary
+                            )
                         )
-                        Text(
-                            text = if (isEng) "${state.filteredApps.size} total apps" else "${state.filteredApps.size} apps en total",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EnigmaColors.TextMuted
+
+                        FilterChip(
+                            selected = showBlockedOnly,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showBlockedOnly = true
+                            },
+                            label = {
+                                Text(
+                                    text = String.format(AppStrings.get("filter_blocked_apps", isEng), filteredBlockedCount),
+                                    fontSize = 12.sp,
+                                    fontWeight = if (showBlockedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = showBlockedOnly,
+                                borderColor = EnigmaColors.BorderSubtle,
+                                selectedBorderColor = EnigmaColors.BorderDanger
+                            ),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EnigmaColors.DangerTint,
+                                selectedLabelColor = EnigmaColors.DangerRedSoft,
+                                containerColor = EnigmaColors.Surface,
+                                labelColor = EnigmaColors.TextSecondary
+                            )
                         )
                     }
                 }
 
-                if (state.filteredApps.isEmpty()) {
+                if (displayedApps.isEmpty()) {
                     item(key = "empty_apps") {
                         Box(
                             modifier = Modifier
@@ -290,13 +397,14 @@ fun AppsScreen(
                     }
                 } else {
                     items(
-                        items = state.filteredApps,
+                        items = displayedApps,
                         key = { it.packageName }
                     ) { app ->
                         AppItemRow(
                             app = app,
                             isEng = isEng,
                             showPackageName = showPackageName,
+                            modifier = Modifier.animateItem(),
                             onToggle = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.toggleAppBlock(app.packageName)
@@ -314,10 +422,11 @@ fun AppItemRow(
     app: AppInfo,
     isEng: Boolean,
     showPackageName: Boolean,
+    modifier: Modifier = Modifier,
     onToggle: () -> Unit
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { onToggle() },
@@ -346,13 +455,13 @@ fun AppItemRow(
                     contentDescription = app.name,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(11.dp))
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(EnigmaColors.SurfaceElevated),
                     contentAlignment = Alignment.Center
                 ) {
