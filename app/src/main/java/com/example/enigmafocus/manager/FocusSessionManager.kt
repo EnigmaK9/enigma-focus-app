@@ -13,12 +13,16 @@ object FocusSessionManager {
 
     private const val TAG = "FocusSessionManager"
 
+    fun shouldRunProtection(): Boolean {
+        return AppPreferences.isFocusActive() ||
+            AppPreferences.isAlwaysBlockEnabled() ||
+            AppPreferences.isHourlyLimitEnabled() ||
+            ScheduleEvaluator.isFocusActive()
+    }
+
     fun syncSentinelService(context: Context) {
         try {
-            val shouldRun = AppPreferences.isFocusActive() ||
-                            AppPreferences.isAlwaysBlockEnabled() ||
-                            AppPreferences.isHourlyLimitEnabled() ||
-                            ScheduleEvaluator.isFocusActive()
+            val shouldRun = shouldRunProtection()
 
             if (shouldRun && !AppPreferences.isFocusActive()) {
                 val intent = Intent(context, FocusForegroundService::class.java).apply {
@@ -30,10 +34,7 @@ object FocusSessionManager {
                     context.startService(intent)
                 }
             } else if (!shouldRun) {
-                val intent = Intent(context, FocusForegroundService::class.java).apply {
-                    action = FocusForegroundService.ACTION_STOP
-                }
-                context.startService(intent)
+                context.stopService(Intent(context, FocusForegroundService::class.java))
             }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to sync sentinel foreground service from current context", e)

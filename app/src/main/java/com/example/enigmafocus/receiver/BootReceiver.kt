@@ -26,7 +26,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 AppPreferences.init(context)
                 FocusSessionManager.syncSentinelService(context)
-                if (!FocusAccessibilityService.isConnected) {
+                if (FocusSessionManager.shouldRunProtection() && !FocusAccessibilityService.isConnected) {
                     FocusAccessibilityService.restartAccessibilityService(context)
                 }
                 Log.i(TAG, "Enigma Focus preferences & sentinel service initialized on boot/update")

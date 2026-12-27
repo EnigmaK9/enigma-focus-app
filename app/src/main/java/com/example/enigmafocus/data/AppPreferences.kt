@@ -73,9 +73,17 @@ object AppPreferences {
     )
 
     private lateinit var prefs: SharedPreferences
+    private var deviceProtectedPrefs: SharedPreferences? = null
+    private var usingDeviceProtectedStorage = false
     private val inMemoryMap = mutableMapOf<String, Any>()
 
     fun isInitialized(): Boolean = ::prefs.isInitialized
+
+    private fun isDeviceUnlocked(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return true
+        val um = context.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+        return um?.isUserUnlocked ?: true
+    }
 
     private fun getBooleanPref(key: String, defValue: Boolean): Boolean {
         return if (::prefs.isInitialized) prefs.getBoolean(key, defValue) else (inMemoryMap[key] as? Boolean ?: defValue)
@@ -84,6 +92,9 @@ object AppPreferences {
     private fun putBooleanPref(key: String, value: Boolean) {
         if (::prefs.isInitialized) {
             prefs.edit().putBoolean(key, value).apply()
+            if (!usingDeviceProtectedStorage) {
+                deviceProtectedPrefs?.edit()?.putBoolean(key, value)?.apply()
+            }
         } else {
             inMemoryMap[key] = value
         }
@@ -96,6 +107,9 @@ object AppPreferences {
     private fun putStringPref(key: String, value: String?) {
         if (::prefs.isInitialized) {
             prefs.edit().putString(key, value).apply()
+            if (!usingDeviceProtectedStorage) {
+                deviceProtectedPrefs?.edit()?.putString(key, value)?.apply()
+            }
         } else {
             if (value != null) inMemoryMap[key] = value else inMemoryMap.remove(key)
         }
@@ -108,6 +122,9 @@ object AppPreferences {
     private fun putLongPref(key: String, value: Long) {
         if (::prefs.isInitialized) {
             prefs.edit().putLong(key, value).apply()
+            if (!usingDeviceProtectedStorage) {
+                deviceProtectedPrefs?.edit()?.putLong(key, value)?.apply()
+            }
         } else {
             inMemoryMap[key] = value
         }
@@ -120,6 +137,9 @@ object AppPreferences {
     private fun putIntPref(key: String, value: Int) {
         if (::prefs.isInitialized) {
             prefs.edit().putInt(key, value).apply()
+            if (!usingDeviceProtectedStorage) {
+                deviceProtectedPrefs?.edit()?.putInt(key, value)?.apply()
+            }
         } else {
             inMemoryMap[key] = value
         }
@@ -133,6 +153,9 @@ object AppPreferences {
     private fun putStringSetPref(key: String, value: Set<String>) {
         if (::prefs.isInitialized) {
             prefs.edit().putStringSet(key, value).apply()
+            if (!usingDeviceProtectedStorage) {
+                deviceProtectedPrefs?.edit()?.putStringSet(key, value)?.apply()
+            }
         } else {
             inMemoryMap[key] = value
         }
@@ -170,42 +193,76 @@ object AppPreferences {
 
     fun init(context: Context) {
         val appContext = context.applicationContext ?: context
-        prefs = try {
-            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        } catch (e: IllegalStateException) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                appContext.createDeviceProtectedStorageContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            } else {
-                throw e
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            deviceProtectedPrefs = try {
+                appContext.createDeviceProtectedStorageContext()
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            } catch (_: Exception) {
+                null
             }
         }
 
-        // Initialize defaults if not set in a single batched transaction
-        val needsInitialGrayscale = !prefs.contains("initial_grayscale_applied")
-        prefs.edit().apply {
-            if (!prefs.contains(KEY_BLOCKED_PACKAGES)) putStringSet(KEY_BLOCKED_PACKAGES, DEFAULT_POPULAR_PACKAGES)
-            if (!prefs.contains(KEY_ALWAYS_BLOCK)) putBoolean(KEY_ALWAYS_BLOCK, true)
-            if (!prefs.contains(KEY_AUTO_GRAYSCALE)) putBoolean(KEY_AUTO_GRAYSCALE, true)
-            if (!prefs.contains(KEY_APP_LANGUAGE)) putString(KEY_APP_LANGUAGE, "system")
-            if (!prefs.contains(KEY_ANTI_IMPULSE)) putBoolean(KEY_ANTI_IMPULSE, false)
-            if (!prefs.contains(KEY_HOURLY_LIMIT)) putBoolean(KEY_HOURLY_LIMIT, true)
-            if (needsInitialGrayscale) putBoolean("initial_grayscale_applied", true)
-        }.apply()
-        if (needsInitialGrayscale) {
-            GrayscaleManager.setGrayscaleEnabled(context, true)
+        val unlocked = isDeviceUnlocked(appContext)
+        prefs = if (unlocked) {
+            try {
+                usingDeviceProtectedStorage = false
+                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            } catch (e: IllegalStateException) {
+                usingDeviceProtectedStorage = true
+                deviceProtectedPrefs ?: throw e
+            }
+        } else {
+            usingDeviceProtectedStorage = true
+            deviceProtectedPrefs ?: appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }
 
+        // Only initialize first-run defaults and auto-grayscale in unlocked credential storage.
+        // Never write "true" defaults into empty device-protected storage during Direct Boot.
+        if (!usingDeviceProtectedStorage) {
+            val needsInitialGrayscale = !prefs.contains("initial_grayscale_applied")
+            prefs.edit().apply {
+                if (!prefs.contains(KEY_BLOCKED_PACKAGES)) putStringSet(KEY_BLOCKED_PACKAGES, DEFAULT_POPULAR_PACKAGES)
+                if (!prefs.contains(KEY_ALWAYS_BLOCK)) putBoolean(KEY_ALWAYS_BLOCK, true)
+                if (!prefs.contains(KEY_AUTO_GRAYSCALE)) putBoolean(KEY_AUTO_GRAYSCALE, true)
+                if (!prefs.contains(KEY_APP_LANGUAGE)) putString(KEY_APP_LANGUAGE, "system")
+                if (!prefs.contains(KEY_ANTI_IMPULSE)) putBoolean(KEY_ANTI_IMPULSE, false)
+                if (!prefs.contains(KEY_HOURLY_LIMIT)) putBoolean(KEY_HOURLY_LIMIT, true)
+                if (needsInitialGrayscale) putBoolean("initial_grayscale_applied", true)
+            }.apply()
+            if (needsInitialGrayscale) {
+                GrayscaleManager.setGrayscaleEnabled(context, true)
+            }
+            mirrorToDeviceProtected()
+        }
+
+        val defaultToggleWhenReady = !usingDeviceProtectedStorage
         _blockedPackagesFlow.value = prefs.getStringSet(KEY_BLOCKED_PACKAGES, DEFAULT_POPULAR_PACKAGES) ?: DEFAULT_POPULAR_PACKAGES
         _focusActiveFlow.value = prefs.getBoolean(KEY_FOCUS_ACTIVE, false)
-        _autoGrayscaleFlow.value = prefs.getBoolean(KEY_AUTO_GRAYSCALE, true)
-        _alwaysBlockFlow.value = prefs.getBoolean(KEY_ALWAYS_BLOCK, true)
+        _autoGrayscaleFlow.value = prefs.getBoolean(KEY_AUTO_GRAYSCALE, defaultToggleWhenReady)
+        _alwaysBlockFlow.value = prefs.getBoolean(KEY_ALWAYS_BLOCK, defaultToggleWhenReady)
         _strictModeFlow.value = prefs.getBoolean(KEY_STRICT_MODE, false)
         _languageFlow.value = getAppLanguage()
         _antiImpulseFlow.value = prefs.getBoolean(KEY_ANTI_IMPULSE, false)
-        _hourlyLimitFlow.value = prefs.getBoolean(KEY_HOURLY_LIMIT, true)
+        _hourlyLimitFlow.value = prefs.getBoolean(KEY_HOURLY_LIMIT, defaultToggleWhenReady)
         _dailyUsedMinutesFlow.value = getDailyUsedMinutes()
 
         loadIntervals()
+    }
+
+    private fun mirrorToDeviceProtected() {
+        val dp = deviceProtectedPrefs ?: return
+        dp.edit()
+            .putStringSet(KEY_BLOCKED_PACKAGES, prefs.getStringSet(KEY_BLOCKED_PACKAGES, DEFAULT_POPULAR_PACKAGES))
+            .putBoolean(KEY_FOCUS_ACTIVE, prefs.getBoolean(KEY_FOCUS_ACTIVE, false))
+            .putLong(KEY_FOCUS_END_TIMESTAMP, prefs.getLong(KEY_FOCUS_END_TIMESTAMP, 0L))
+            .putInt(KEY_FOCUS_DURATION_MINUTES, prefs.getInt(KEY_FOCUS_DURATION_MINUTES, 25))
+            .putBoolean(KEY_AUTO_GRAYSCALE, prefs.getBoolean(KEY_AUTO_GRAYSCALE, true))
+            .putBoolean(KEY_ALWAYS_BLOCK, prefs.getBoolean(KEY_ALWAYS_BLOCK, true))
+            .putBoolean(KEY_STRICT_MODE, prefs.getBoolean(KEY_STRICT_MODE, false))
+            .putBoolean(KEY_ANTI_IMPULSE, prefs.getBoolean(KEY_ANTI_IMPULSE, false))
+            .putBoolean(KEY_HOURLY_LIMIT, prefs.getBoolean(KEY_HOURLY_LIMIT, true))
+            .putStringSet(KEY_FOCUS_INTERVALS, prefs.getStringSet(KEY_FOCUS_INTERVALS, emptySet()))
+            .apply()
     }
 
     fun getSystemLanguage(): String {
@@ -296,7 +353,7 @@ object AppPreferences {
     }
 
     fun isAutoGrayscaleEnabled(): Boolean {
-        return getBooleanPref(KEY_AUTO_GRAYSCALE, true)
+        return getBooleanPref(KEY_AUTO_GRAYSCALE, !usingDeviceProtectedStorage)
     }
 
     fun setAutoGrayscaleEnabled(context: Context, enabled: Boolean) {
@@ -308,7 +365,7 @@ object AppPreferences {
     }
 
     fun isAlwaysBlockEnabled(): Boolean {
-        return getBooleanPref(KEY_ALWAYS_BLOCK, true)
+        return getBooleanPref(KEY_ALWAYS_BLOCK, !usingDeviceProtectedStorage)
     }
 
     fun setAlwaysBlockEnabled(enabled: Boolean) {
@@ -326,7 +383,7 @@ object AppPreferences {
     }
 
     fun isHourlyLimitEnabled(): Boolean {
-        return getBooleanPref(KEY_HOURLY_LIMIT, true)
+        return getBooleanPref(KEY_HOURLY_LIMIT, !usingDeviceProtectedStorage)
     }
 
     fun setHourlyLimitEnabled(enabled: Boolean) {
